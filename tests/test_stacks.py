@@ -82,6 +82,53 @@ class RegionalApiTests(unittest.TestCase):
                     self.assertEqual(integration['Properties']['IntegrationType'], 'AWS_PROXY')
                     self.assertEqual(integration['Properties']['PayloadFormatVersion'], '2.0')
 
+    def test_osint_routes_use_regional_functions_and_account(self):
+        for name, _, region in REGIONAL_STACKS:
+            with self.subTest(stack = name):
+                template = self.templates[name]
+                document = template.to_json()
+                self.assertEqual(document['Parameters']['osintaccountParameter'], {
+                    'Type': 'AWS::SSM::Parameter::Value<String>',
+                    'Default': '/account/osint'
+                })
+                routes = template.find_resources('AWS::ApiGatewayV2::Route')
+                integrations = template.find_resources('AWS::ApiGatewayV2::Integration')
+                osint_routes = {
+                    route['Properties']['RouteKey']: route['Properties']
+                    for route in routes.values()
+                    if route['Properties']['RouteKey'].split(' ', 1)[1].startswith('/osint')
+                }
+                self.assertEqual(set(osint_routes), {
+                    'GET /osint/dns', 'POST /osint/dns', 'GET /osint/dns/{domain}',
+                    'GET /osint/ips', 'POST /osint/ips', 'GET /osint/ips/{ip}',
+                    'GET /osint'
+                })
+
+                for function in ('dns', 'ips', 'attrib'):
+                    route = osint_routes['GET /osint' if function == 'attrib' else 'GET /osint/'+function]
+                    integration_id = route['Target']['Fn::Join'][1][1]['Ref']
+                    if function != 'attrib':
+                        parameter = 'domain' if function == 'dns' else 'ip'
+                        self.assertEqual(osint_routes['POST /osint/'+function]['Target'], route['Target'])
+                        self.assertEqual(
+                            osint_routes['GET /osint/'+function+'/{'+parameter+'}']['Target'],
+                            route['Target']
+                        )
+                    self.assertEqual(integrations[integration_id]['Properties']['IntegrationUri'], {
+                        'Fn::Join': ['', [
+                            'arn:aws:lambda:'+region+':',
+                            {'Ref': 'osintaccountParameter'},
+                            ':function:'+function
+                        ]]
+                    })
+                    self.assertEqual(template.find_outputs(function+'sourcearn')[function+'sourcearn']['Value'], {
+                        'Fn::Join': ['', [
+                            'arn:aws:execute-api:'+region+':'+ACCOUNT+':',
+                            route['ApiId'],
+                            '/*/GET/osint' if function == 'attrib' else '/*/*/osint/'+function+'*'
+                        ]]
+                    })
+
     def test_outputs_expose_lambda_permission_source_arns(self):
         for name, template in self.templates.items():
             with self.subTest(stack = name):
@@ -177,7 +224,7 @@ class ApiStackTests(unittest.TestCase):
                     Match.object_like({
                         'Condition': {
                             'StringLike': {
-                                'token.actions.githubusercontent.com:sub': 'repo:jblukach/api:*'
+                                'token.actions.githubusercontent.com:sub': 'repo:jblukach@84751182/api@1117958754:*'
                             }
                         }
                     })

@@ -222,6 +222,45 @@ class ApiUse2(Stack):
             integration = geointegration
         )
 
+    ### OSINT FUNCTIONS ###
+
+        osintaccount = _ssm.StringParameter.from_string_parameter_attributes(
+            self, 'osintaccount',
+            parameter_name = '/account/osint'
+        )
+
+        for name in ('dns', 'ips', 'attrib'):
+            function = _lambda.Function.from_function_attributes(
+                self, name,
+                function_arn = 'arn:aws:lambda:'+region+':'+osintaccount.string_value+':function:'+name,
+                same_environment = False,
+                skip_permissions = True
+            )
+
+            integration = _integrations.HttpLambdaIntegration(
+                name+'integration', function,
+                payload_format_version = _api.PayloadFormatVersion.VERSION_2_0
+            )
+
+            api.add_routes(
+                path = '/osint' if name == 'attrib' else '/osint/'+name,
+                methods = [_api.HttpMethod.GET] if name == 'attrib' else [_api.HttpMethod.GET, _api.HttpMethod.POST],
+                integration = integration
+            )
+
+            if name != 'attrib':
+                api.add_routes(
+                    path = '/osint/'+name+('/{domain}' if name == 'dns' else '/{ip}'),
+                    methods = [_api.HttpMethod.GET],
+                    integration = integration
+                )
+
+            CfnOutput(
+                self, name+'sourcearn',
+                description = 'Source ARN for API Gateway invoking the regional OSINT '+name+' Lambda',
+                value = 'arn:aws:execute-api:'+region+':'+account+':'+api.api_id+('/*/GET/osint' if name == 'attrib' else '/*/*/osint/'+name+'*')
+            )
+
     ### MCP SERVICE FUNCTION ###
 
         mcpaccount = _ssm.StringParameter.from_string_parameter_attributes(
