@@ -57,6 +57,7 @@ class ApiUse1(Stack):
             self, 'hostzone', 
             zone_name = 'api.lukach.io',
             comment = 'api.lukach.io',
+            accelerated_recovery_enabled = True,
             query_logs_log_group_arn = logs.log_group_arn
         )
 
