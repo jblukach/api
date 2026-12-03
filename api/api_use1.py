@@ -179,7 +179,7 @@ class ApiUse1(Stack):
 
         health = _lambda.Function(
             self, 'health',
-            runtime = _lambda.Runtime.PYTHON_3_12,
+            runtime = _lambda.Runtime.PYTHON_3_14,
             handler = 'index.handler',
             code = _lambda.Code.from_inline(
                 "import json\n"

@@ -59,6 +59,14 @@ class RegionalApiTests(unittest.TestCase):
                     }
                 })
 
+    def test_health_functions_use_python_314_with_reserved_concurrency(self):
+        for name, template in self.templates.items():
+            with self.subTest(stack = name):
+                template.has_resource_properties('AWS::Lambda::Function', {
+                    'Runtime': 'python3.14',
+                    'ReservedConcurrentExecutions': 5
+                })
+
     def test_geo_and_mcp_routes_exist(self):
         for name, template in self.templates.items():
             with self.subTest(stack = name):
