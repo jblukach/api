@@ -107,19 +107,23 @@ class RegionalApiTests(unittest.TestCase):
                     if route['Properties']['RouteKey'].split(' ', 1)[1].startswith('/osint')
                 }
                 self.assertEqual(set(osint_routes), {
-                    'GET /osint/dns', 'POST /osint/dns', 'GET /osint/dns/{domain}',
+                    'GET /osint/dns/{domain}',
                     'GET /osint/ips', 'POST /osint/ips', 'GET /osint/ips/{ip}',
                     'GET /osint'
                 })
 
                 for function in ('dns', 'ips', 'attrib'):
-                    route = osint_routes['GET /osint' if function == 'attrib' else 'GET /osint/'+function]
+                    route_key = (
+                        'GET /osint' if function == 'attrib'
+                        else 'GET /osint/dns/{domain}' if function == 'dns'
+                        else 'GET /osint/ips'
+                    )
+                    route = osint_routes[route_key]
                     integration_id = route['Target']['Fn::Join'][1][1]['Ref']
-                    if function != 'attrib':
-                        parameter = 'domain' if function == 'dns' else 'ip'
+                    if function == 'ips':
                         self.assertEqual(osint_routes['POST /osint/'+function]['Target'], route['Target'])
                         self.assertEqual(
-                            osint_routes['GET /osint/'+function+'/{'+parameter+'}']['Target'],
+                            osint_routes['GET /osint/ips/{ip}']['Target'],
                             route['Target']
                         )
                     self.assertEqual(integrations[integration_id]['Properties']['IntegrationUri'], {
@@ -133,7 +137,9 @@ class RegionalApiTests(unittest.TestCase):
                         'Fn::Join': ['', [
                             'arn:aws:execute-api:'+region+':'+ACCOUNT+':',
                             route['ApiId'],
-                            '/*/GET/osint' if function == 'attrib' else '/*/*/osint/'+function+'*'
+                            '/*/GET/osint' if function == 'attrib'
+                            else '/*/GET/osint/dns/*' if function == 'dns'
+                            else '/*/*/osint/ips*'
                         ]]
                     })
 

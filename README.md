@@ -85,7 +85,7 @@ For IPv6 path input, URL-encode colons (`:`). Query values for `ip` may be repea
 
 OSINT routes:
 
-- `GET /osint/dns`, `POST /osint/dns`, and `GET /osint/dns/{domain}` invoke the regional `dns` Lambda.
+- `GET /osint/dns/{domain}` invokes the regional `dns` Lambda.
 - `GET /osint/ips`, `POST /osint/ips`, and `GET /osint/ips/{ip}` invoke the regional `ips` Lambda.
 - `GET /osint` invokes the regional `attrib` Lambda.
 
@@ -305,9 +305,7 @@ for base in \
     -H "Content-Type: application/json" \
     -d '{"ips":["1.1.1.1","8.8.8.8"]}'
   curl "$base/osint"
-  curl "$base/osint/dns"
-  curl -X POST "$base/osint/dns"
-  curl "$base/osint/dns/example.com"
+  curl "$base/osint/dns/4n6ir.com"
   curl "$base/osint/ips"
   curl -X POST "$base/osint/ips"
   curl "$base/osint/ips/192.0.2.1"

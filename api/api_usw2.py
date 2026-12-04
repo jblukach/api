@@ -262,15 +262,26 @@ class ApiUsw2(Stack):
                 payload_format_version = _api.PayloadFormatVersion.VERSION_2_0
             )
 
-            api.add_routes(
-                path = '/osint' if name == 'attrib' else '/osint/'+name,
-                methods = [_api.HttpMethod.GET] if name == 'attrib' else [_api.HttpMethod.GET, _api.HttpMethod.POST],
-                integration = integration
-            )
-
-            if name != 'attrib':
+            if name == 'attrib':
                 api.add_routes(
-                    path = '/osint/'+name+('/{domain}' if name == 'dns' else '/{ip}'),
+                    path = '/osint',
+                    methods = [_api.HttpMethod.GET],
+                    integration = integration
+                )
+            elif name == 'dns':
+                api.add_routes(
+                    path = '/osint/dns/{domain}',
+                    methods = [_api.HttpMethod.GET],
+                    integration = integration
+                )
+            else:
+                api.add_routes(
+                    path = '/osint/ips',
+                    methods = [_api.HttpMethod.GET, _api.HttpMethod.POST],
+                    integration = integration
+                )
+                api.add_routes(
+                    path = '/osint/ips/{ip}',
                     methods = [_api.HttpMethod.GET],
                     integration = integration
                 )
@@ -278,7 +289,7 @@ class ApiUsw2(Stack):
             CfnOutput(
                 self, name+'sourcearn',
                 description = 'Source ARN for API Gateway invoking the regional OSINT '+name+' Lambda',
-                value = 'arn:aws:execute-api:'+region+':'+account+':'+api.api_id+('/*/GET/osint' if name == 'attrib' else '/*/*/osint/'+name+'*')
+                value = 'arn:aws:execute-api:'+region+':'+account+':'+api.api_id+('/*/GET/osint' if name == 'attrib' else '/*/GET/osint/dns/*' if name == 'dns' else '/*/*/osint/'+name+'*')
             )
 
     ### MCP SERVICE FUNCTION ###
