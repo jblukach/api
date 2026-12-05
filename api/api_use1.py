@@ -243,6 +243,37 @@ class ApiUse1(Stack):
             integration = geointegration
         )
 
+    ### CIDR FUNCTION ###
+
+        distilleryaccount = _ssm.StringParameter.from_string_parameter_attributes(
+            self, 'distilleryaccount',
+            parameter_name = '/account/distillery'
+        )
+
+        cidr = _lambda.Function.from_function_attributes(
+            self, 'cidr',
+            function_arn = 'arn:aws:lambda:'+region+':'+distilleryaccount.string_value+':function:cidr',
+            same_environment = False,
+            skip_permissions = True
+        )
+
+        cidrintegration = _integrations.HttpLambdaIntegration(
+            'cidrintegration', cidr,
+            payload_format_version = _api.PayloadFormatVersion.VERSION_2_0
+        )
+
+        api.add_routes(
+            path = '/cidr',
+            methods = [_api.HttpMethod.GET, _api.HttpMethod.POST],
+            integration = cidrintegration
+        )
+
+        api.add_routes(
+            path = '/cidr/{ip}',
+            methods = [_api.HttpMethod.GET],
+            integration = cidrintegration
+        )
+
     ### OSINT FUNCTIONS ###
 
         osintaccount = _ssm.StringParameter.from_string_parameter_attributes(
@@ -346,6 +377,12 @@ class ApiUse1(Stack):
             self, 'geosourcearn',
             description = 'Source ARN pattern for API Gateway invoking the regional geo search Lambda',
             value = 'arn:aws:execute-api:'+region+':'+account+':'+api.api_id+'/*/*/geo*'
+        )
+
+        CfnOutput(
+            self, 'cidrsourcearn',
+            description = 'Source ARN pattern for API Gateway invoking the regional cidr Lambda',
+            value = 'arn:aws:execute-api:'+region+':'+account+':'+api.api_id+'/*/*/cidr*'
         )
 
         CfnOutput(

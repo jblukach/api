@@ -90,6 +90,41 @@ class RegionalApiTests(unittest.TestCase):
                     self.assertEqual(integration['Properties']['IntegrationType'], 'AWS_PROXY')
                     self.assertEqual(integration['Properties']['PayloadFormatVersion'], '2.0')
 
+    def test_cidr_routes_use_regional_distillery_function(self):
+        for name, _, region in REGIONAL_STACKS:
+            with self.subTest(stack = name):
+                template = self.templates[name]
+                document = template.to_json()
+                self.assertEqual(document['Parameters']['distilleryaccountParameter'], {
+                    'Type': 'AWS::SSM::Parameter::Value<String>',
+                    'Default': '/account/distillery'
+                })
+                routes = {
+                    route['Properties']['RouteKey']: route['Properties']
+                    for route in template.find_resources('AWS::ApiGatewayV2::Route').values()
+                    if route['Properties']['RouteKey'].split(' ', 1)[1].startswith('/cidr')
+                }
+                self.assertEqual(set(routes), {'GET /cidr', 'POST /cidr', 'GET /cidr/{ip}'})
+                route = routes['GET /cidr']
+                self.assertEqual(routes['POST /cidr']['Target'], route['Target'])
+                self.assertEqual(routes['GET /cidr/{ip}']['Target'], route['Target'])
+                integration_id = route['Target']['Fn::Join'][1][1]['Ref']
+                integration = template.find_resources('AWS::ApiGatewayV2::Integration')[integration_id]
+                self.assertEqual(integration['Properties']['IntegrationUri'], {
+                    'Fn::Join': ['', [
+                        'arn:aws:lambda:'+region+':',
+                        {'Ref': 'distilleryaccountParameter'},
+                        ':function:cidr'
+                    ]]
+                })
+                self.assertEqual(template.find_outputs('cidrsourcearn')['cidrsourcearn']['Value'], {
+                    'Fn::Join': ['', [
+                        'arn:aws:execute-api:'+region+':'+ACCOUNT+':',
+                        route['ApiId'],
+                        '/*/*/cidr*'
+                    ]]
+                })
+
     def test_osint_routes_use_regional_functions_and_account(self):
         for name, _, region in REGIONAL_STACKS:
             with self.subTest(stack = name):

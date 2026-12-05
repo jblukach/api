@@ -1,6 +1,6 @@
 # API Ingress on AWS CDK
 
-This repository deploys the public API Gateway ingress for [`jblukach/geo`](https://github.com/jblukach/geo), OSINT, and [`jblukach/mcp`](https://github.com/jblukach/mcp). It publishes `api.lukach.io` with AWS CDK across three regions. The apex name uses Route 53 health-check-based failover between API Gateway regional endpoints in us-east-1 and us-west-2; us-east-2 provides an additional regional endpoint.
+This repository deploys the public API Gateway ingress for [`jblukach/geo`](https://github.com/jblukach/geo), [`jblukach/distillery`](https://github.com/jblukach/distillery), OSINT, and [`jblukach/mcp`](https://github.com/jblukach/mcp). It publishes `api.lukach.io` with AWS CDK across three regions. The apex name uses Route 53 health-check-based failover between API Gateway regional endpoints in us-east-1 and us-west-2; us-east-2 provides an additional regional endpoint.
 
 The stacks are:
 
@@ -33,7 +33,7 @@ The stacks are:
 `ApiUse2`:
 - HTTP API with custom domain `use2.api.lukach.io`
 - ACM DNS-validated certificate and dual-stack DNS records (`A` and `AAAA`)
-- Routes integrated to regional `search`, `dns`, `ips`, `attrib`, and `mcp-service` Lambda functions
+- Routes integrated to regional `search`, `cidr`, `dns`, `ips`, `attrib`, and `mcp-service` Lambda functions
 - CORS preflight support for browser clients of the public geo, OSINT, and MCP endpoints
 - CloudFormation outputs for API ID, API endpoint, and scoped Lambda invoke source ARN patterns
 
@@ -41,7 +41,7 @@ The stacks are:
 - HTTP API with custom domains `api.lukach.io` and `usw2.api.lukach.io`
 - ACM DNS-validated certificate and dual-stack DNS records (`A` and `AAAA`)
 - Secondary apex records for Route 53 failover
-- Routes integrated to regional `search`, `dns`, `ips`, `attrib`, and `mcp-service` Lambda functions
+- Routes integrated to regional `search`, `cidr`, `dns`, `ips`, `attrib`, and `mcp-service` Lambda functions
 - CORS preflight support for browser clients of the public geo, OSINT, and MCP endpoints
 - CloudFormation outputs for API ID, API endpoint, and scoped Lambda invoke source ARN patterns
 
@@ -82,6 +82,14 @@ curl "https://api.lukach.io/geo/2001%3Adb8%3A%3A1"
 ```
 
 For IPv6 path input, URL-encode colons (`:`). Query values for `ip` may be repeated or comma-separated. For POST input, send `Content-Type: application/json` with either an `ip` string or an `ips` array. `GET /geo` without an IP looks up the request source address.
+
+CIDR routes for [`jblukach/distillery`](https://github.com/jblukach/distillery):
+
+- `GET /cidr`
+- `POST /cidr`
+- `GET /cidr/{ip}`
+
+These routes invoke the regional `cidr` Lambda using HTTP API payload format 2.0. Query and JSON inputs follow the same IP formats as geo; `GET /cidr` without an IP looks up the request source address.
 
 OSINT routes:
 
@@ -145,6 +153,7 @@ cdk bootstrap aws://<aws-account-id>/us-west-2 --qualifier lukach --profile <you
 Before deploying the three regional API stacks, create these SSM parameters in each corresponding region:
 
 - `/account/geo`: AWS account ID containing `search`
+- `/account/distillery`: AWS account ID containing `cidr`
 - `/account/osint`: AWS account ID containing `dns`, `ips`, and `attrib`
 - `/account/mcp`: AWS account ID containing `mcp-service`
 
@@ -152,9 +161,9 @@ The stacks construct regional ARNs, so the functions must exist in the same regi
 
 | Stack | Region | Required functions |
 | --- | --- | --- |
-| `ApiUse1` | us-east-1 | `search`, `dns`, `ips`, `attrib`, `mcp-service` |
-| `ApiUse2` | us-east-2 | `search`, `dns`, `ips`, `attrib`, `mcp-service` |
-| `ApiUsw2` | us-west-2 | `search`, `dns`, `ips`, `attrib`, `mcp-service` |
+| `ApiUse1` | us-east-1 | `search`, `cidr`, `dns`, `ips`, `attrib`, `mcp-service` |
+| `ApiUse2` | us-east-2 | `search`, `cidr`, `dns`, `ips`, `attrib`, `mcp-service` |
+| `ApiUsw2` | us-west-2 | `search`, `cidr`, `dns`, `ips`, `attrib`, `mcp-service` |
 
 Because these functions are imported with `skip_permissions=True`, each function-owning account must grant `apigateway.amazonaws.com` permission to invoke the functions. Check existing Lambda resource policies before adding permissions. The OSINT search stacks define API Gateway permissions for the accounts in their regional `/account/api`, `/account/beta`, and `/account/agent` parameters; verify those stacks are deployed and the API account is allowed.
 
@@ -170,7 +179,7 @@ aws lambda add-permission \
   --source-arn 'arn:aws:execute-api:us-east-1:<api-account-id>:<api-id>/*/*/geo*'
 ```
 
-If needed, repeat this for `mcp-service` with the `/mcp*` source ARN pattern and for `dns`, `ips`, and `attrib` with their respective source ARN outputs. Repeat in us-east-2 and us-west-2 using unique statement IDs. Run the commands as an administrator of the account that owns each Lambda function.
+If needed, repeat this for `cidr`, `mcp-service`, `dns`, `ips`, and `attrib` with their respective source ARN outputs. Repeat in us-east-2 and us-west-2 using unique statement IDs. Run the commands as an administrator of the account that owns each Lambda function.
 
 Each regional API stack outputs the values needed to create those permissions:
 
@@ -179,6 +188,7 @@ Each regional API stack outputs the values needed to create those permissions:
 | `apiendpoint` | Regional default execute-api endpoint |
 | `apiid` | HTTP API ID used in source ARNs |
 | `geosourcearn` | Source ARN pattern for the regional `search` Lambda permission |
+| `cidrsourcearn` | Source ARN pattern for the regional `cidr` Lambda permission |
 | `dnssourcearn` | Source ARN for the regional `dns` Lambda permission |
 | `ipssourcearn` | Source ARN for the regional `ips` Lambda permission |
 | `attribsourcearn` | Source ARN for the regional `attrib` Lambda permission |
@@ -266,6 +276,9 @@ Missing hosted zone parameter:
 Missing geo account parameter:
 - Ensure `/account/geo` exists in the API region and points to the account that owns the regional Lambda `search`.
 
+Missing distillery account parameter:
+- Ensure `/account/distillery` exists in the API region and points to the account that owns the regional Lambda `cidr`.
+
 Missing OSINT account parameter:
 - Ensure `/account/osint` exists in the API region and points to the account that owns the regional `dns`, `ips`, and `attrib` Lambdas.
 
@@ -274,7 +287,7 @@ Missing mcp account parameter:
 
 Lambda integration returns 403 or 500:
 - Confirm the target function exists in the API region and that its resource policy grants `apigateway.amazonaws.com` permission with a matching `execute-api` source ARN.
-- Use the stack outputs `geosourcearn`, `dnssourcearn`, `ipssourcearn`, `attribsourcearn`, and `mcpsourcearn` as the source ARN values for the target Lambda permissions.
+- Use the stack outputs `geosourcearn`, `cidrsourcearn`, `dnssourcearn`, `ipssourcearn`, `attribsourcearn`, and `mcpsourcearn` as the source ARN values for the target Lambda permissions.
 
 Geo source-IP lookup returns the wrong address or fails unexpectedly:
 - Confirm the regional `geointegration` uses HTTP API payload format 2.0 so the `search` Lambda receives `requestContext.http.sourceIp`.
@@ -304,6 +317,11 @@ for base in \
   curl -X POST "$base/geo" \
     -H "Content-Type: application/json" \
     -d '{"ips":["1.1.1.1","8.8.8.8"]}'
+  curl "$base/cidr?ip=8.8.8.8"
+  curl "$base/cidr/2600%3A1f18%3A%3A1"
+  curl -X POST "$base/cidr" \
+    -H "Content-Type: application/json" \
+    -d '{"ips":["8.8.8.8","2600:1f18::1"]}'
   curl "$base/osint"
   curl "$base/osint/dns/4n6ir.com"
   curl "$base/osint/ips"
@@ -326,7 +344,7 @@ The suite synthesizes each stack and asserts the CloudFormation template, so it 
 python -m unittest discover -s tests -v
 ```
 
-It covers the geo, OSINT, and MCP route keys, payload format 2.0 integrations, CORS headers and methods, stage throttling and access logging, dual-stack domains, the Route 53 primary/secondary failover records and health check, the Lambda permission source-ARN outputs, and the GitHub OIDC role trust scope.
+It covers the geo, CIDR, OSINT, and MCP route keys, payload format 2.0 integrations, CORS headers and methods, stage throttling and access logging, dual-stack domains, the Route 53 primary/secondary failover records and health check, the Lambda permission source-ARN outputs, and the GitHub OIDC role trust scope.
 
 ## Project Structure
 
